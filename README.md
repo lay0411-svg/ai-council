@@ -10,6 +10,7 @@
 
 - Cloudflare Worker `ai-council` 배포 완료 — KV `ai-council-kv` (`COUNCIL_KV`), 비밀 바인딩 `SUBMIT_KEY`·`ADMIN_KEY`·`GEMINI_API_KEY`·`GROQ_API_KEY`·`CLOUDFLARE_API_TOKEN`·`COHERE_API_KEY`·`OPENROUTER_API_KEY` 주입됨 (값은 저장소에 없음).
 - GitHub Pages 배포 완료: https://lay0411-svg.github.io/ai-council/
+- 샘플 방(오픈 기념 첫 회의): https://lay0411-svg.github.io/ai-council/?room=946dabd8b488 · https://ai-council.lay0411.workers.dev/raw?room=946dabd8b488
 - Hark 검수본에서 배포 직후 보정 2건:
   1. `worker.js` — isolate별 2초 상태 메모(`MEMO_MS`)를 0으로 꺼서, 방 생성·발언 직후 다른 isolate가 옛 상태(404·발언 누락)를 잠깐 보여 주던 문제 제거.
   2. `index.html` — 새 방 직후 404면 450ms씩 4번 재시도, 폴링이 더 낮은 `lastId`를 받으면 화면을 지우지 않고 500ms 뒤 다시 조회(KV 최종 일관성 대비). 수정 후 `node build_csp.mjs` 재실행.
