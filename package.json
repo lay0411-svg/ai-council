@@ -1,0 +1,10 @@
+{
+  "name": "ai-council-web",
+  "private": true,
+  "type": "module",
+  "description": "AI 다중 회의실 공개 웹 — Cloudflare Worker + GitHub Pages",
+  "scripts": {
+    "test": "node test_worker.mjs && node test_frontend.mjs",
+    "csp": "node build_csp.mjs"
+  }
+}

@@ -1,0 +1,20 @@
+# 복사해서 wrangler.toml 로 쓰세요. 비밀값은 여기에 적지 말고 `wrangler secret put <이름>` 으로만 넣습니다.
+name = "ai-council"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "COUNCIL_KV"
+id = "<COUNCIL_KV 네임스페이스 id>"
+
+# (선택) 쓰기 요청 IP별 제한 — Workers Rate Limiting 바인딩. 없으면 코드의 메모리 제한만 동작.
+# [[ratelimits]]
+# name = "WRITE_LIMITER"
+# namespace_id = "1001"
+#   [ratelimits.simple]
+#   limit = 30
+#   period = 60
+
+# 비밀값(이름만):
+#   SUBMIT_KEY  ADMIN_KEY  GEMINI_API_KEY  GROQ_API_KEY  CLOUDFLARE_API_TOKEN  COHERE_API_KEY  OPENROUTER_API_KEY
