@@ -37,9 +37,13 @@ globalThis.fetch = async (url, init) => {
   const provider = u.includes('generativelanguage') ? 'gemini' : u.includes('groq.com') ? 'groq' : u.includes('openrouter') ? 'openrouter' : u.includes('cohere.com') ? 'cohere' : u.includes('api.cloudflare.com') ? 'cloudflare' : 'other';
   AI.calls.push({ provider, url: u, headers: init.headers, body: JSON.parse(init.body) });
   const mode = AI.mode[provider] || 'ok';
+  const reqBody = JSON.parse(init.body);
   if (mode === 'down') return new Response('{"error":"down"}', { status: 503 });
   if (mode === 'auth') return new Response('{"error":"bad key"}', { status: 401 });
   if (mode === 'quota') return new Response('{"error":"quota"}', { status: 429 });
+  if (mode === 'qwen_down' && String(reqBody.model).includes('qwen')) return new Response('{"error":"down"}', { status: 503 });
+  if (mode === 'helium_down' && (String(reqBody.model || '').includes('helium') || u.includes('helium'))) return new Response('{"error":"down"}', { status: 503 });
+  if (provider === 'cloudflare' && AI.extra400 && AI.extra400.cloudflare > 0 && reqBody.chat_template_kwargs) { AI.extra400.cloudflare--; return new Response('{"error":"bad param"}', { status: 400 }); }
   if (mode === 'empty') return new Response(JSON.stringify(aiReply(provider, '')), { status: 200 });
   if (typeof mode === 'string' && mode.startsWith('text:')) return new Response(JSON.stringify(aiReply(provider, mode.slice(5))), { status: 200 });
   const isConclusion = JSON.stringify(init.body).includes('회의록 작성자');
@@ -378,6 +382,97 @@ console.log('[3] 증분·상한·재시도·잠금');
   // KV 바인딩 없음
   const res = await worker.fetch(new Request('https://x/health'), {});
   ok(res.status === 503, 'KV 바인딩 없으면 503');
+}
+
+// ================================================================ 3-2. 무료 모델·릴스 프리셋·외부 발언 개선
+console.log('[3-2] 모델 업그레이드·릴스 프리셋·중복 방지·1000자');
+{
+  const e = makeEnv();
+  let r = await call(e, 'GET', '/api/models');
+  ok(r.status === 200 && r.data.ok, 'GET /api/models 200 (키 없음, 읽기 전용)');
+  const keys = (r.data.models || []).map((m) => m.key);
+  ok(keys.includes('cloudflare:@cf/qwen/qwen3.8-27b') && keys.includes('gemini:gemini-4-helium') && keys.includes('openrouter:openrouter/free') && keys.includes('openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'), '/api/models 무료 모델 목록');
+  ok((r.data.defaults || []).find((d) => d.id === 'builder').defaultModel === 'cloudflare:@cf/qwen/qwen3.8-27b', '개발자 기본 모델 CF Qwen3.8 27B');
+  const eNoOr = makeEnv({ OPENROUTER_API_KEY: '' });
+  const rNo = await call(eNoOr, 'GET', '/api/models');
+  ok(rNo.status === 200 && !rNo.data.models.some((m) => m.provider === 'openrouter'), 'OpenRouter 키 없으면 목록에서 제외');
+  r = await call(e, 'GET', '/api/presets');
+  const reels = (r.data.presets || []).find((p) => p.id === 'reels');
+  ok(r.status === 200 && reels && reels.label.includes('릴스') && reels.reference.includes('720p~1080p') && reels.reference.includes('AI 라벨') && reels.reference.includes('고퀄리티') && reels.defaultTopic.length > 50, '/api/presets 릴스 프리셋·고퀄리티 참고자료');
+
+  // 릴스 프리셋 방: 주제 없이도 기본 주제·참고자료 자동 세팅
+  r = await call(e, 'POST', '/api/rooms', { code: CODE, preset: 'reels' }, { ip: 301 });
+  ok(r.status === 201 && r.data.room.preset === 'reels' && r.data.room.presetLabel.includes('릴스') && r.data.room.topic.includes('720p~1080p'), '릴스 프리셋 방 기본 주제 자동 세팅');
+  const R = r.data.room.id;
+  ok(r.data.room.members.find((m) => m.id === 'builder').model === 'cloudflare:@cf/qwen/qwen3.8-27b', '새 방 개발자 기본 CF Qwen3.8 27B');
+
+  // 500자+ 외부 발언 → 1000자까지 프롬프트 반영
+  const longText = '가'.repeat(450) + '중간표시' + '나'.repeat(600) + '끝표시' + '다'.repeat(200);
+  r = await call(e, 'POST', `/api/rooms/${R}/external-message`, { code: CODE, author: '키링박비서', content: longText }, { ip: 302 });
+  ok(r.status === 201 && r.data.turn.text.length === longText.length && r.data.deduped !== true, '500자+ 외부 발언 저장');
+  const firstId = r.data.turn.id;
+  const putsBefore = e.COUNCIL_KV.puts;
+  r = await call(e, 'POST', `/api/rooms/${R}/external-message`, { code: CODE, author: '키링박비서', content: longText }, { ip: 303 });
+  ok(r.status === 200 && r.data.deduped === true && r.data.turn.id === firstId && e.COUNCIL_KV.puts === putsBefore, '60초 내 동일 author+content → 200 deduped, put 0');
+  r = await call(e, 'POST', `/api/rooms/${R}/external-message`, { code: CODE, author: 'Hark', content: longText }, { ip: 304 });
+  ok(r.status === 201 && r.data.deduped !== true, '다른 author 같은 내용은 저장');
+  {
+    const st = JSON.parse(e.COUNCIL_KV.store.get('council:state'));
+    const room = st.rooms.find((x) => x.id === R);
+    room.turns.find((t) => t.id === firstId).createdAt = Date.now() - 61000;
+    e.COUNCIL_KV.store.set('council:state', JSON.stringify(st));
+  }
+  r = await call(e, 'POST', `/api/rooms/${R}/external-message`, { code: CODE, author: '키링박비서', content: longText }, { ip: 305 });
+  ok(r.status === 201 && r.data.deduped !== true, '60초 지나면 같은 발언도 다시 저장');
+
+  AI.calls.length = 0;
+  r = await call(e, 'POST', `/api/rooms/${R}/run`, { code: CODE, memberId: 'planner', round: 1 }, { ip: 306 });
+  ok(r.status === 200 && r.data.ok && r.data.turn.model === 'gemini:gemini-flash-lite-latest', '릴스 방 planner run');
+  const gcall2 = AI.calls.find((c) => c.provider === 'gemini');
+  const umsg = gcall2.body.contents[0].parts[0].text;
+  ok(umsg.includes('중간표시') && !umsg.includes('끝표시'), '외부 발언 1000자까지 프롬프트 반영(1000자 초과는 자름)');
+  ok(umsg.includes('[회의 참고 자료') && umsg.includes('[고퀄리티 필수 기준]') && umsg.includes('720p~1080p') && umsg.includes('AI 라벨'), '릴스 방 프롬프트에 참고 자료·고퀄리티 기준');
+  r = await call(e, 'POST', `/api/rooms/${R}/conclusion`, { code: CODE }, { ip: 307 });
+  ok(r.data.ok, '릴스 방 결론');
+  const cc = AI.calls.filter((c) => c.provider === 'gemini').pop();
+  ok(cc.body.contents[0].parts[0].text.includes('[고퀄리티 필수 기준]'), '결론 프롬프트에 릴스 참고 자료');
+  r = await call(e, 'GET', `/raw?room=${R}`);
+  ok(r.text.includes('참고 자료') && r.text.includes('720p~1080p'), '/raw?room 에 릴스 참고 자료');
+  r = await call(e, 'GET', '/raw');
+  ok(r.text.includes('🎬 릴스·영상 회의 프리셋 참고 자료'), '/raw 전체에 릴스 프리셋 참고 자료');
+
+  // 모델 선택 방 생성·변경
+  r = await call(e, 'POST', '/api/rooms', { code: CODE, topic: '모델 고르기', models: { builder: 'cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast', planner: 'gemini:gemini-4-helium', critic: 'openrouter:openrouter/free' } }, { ip: 308 });
+  ok(r.status === 201 && r.data.room.members.find((m) => m.id === 'builder').model === 'cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast' && r.data.room.members.find((m) => m.id === 'critic').model === 'openrouter:openrouter/free', '방 만들 때 멤버별 모델 선택');
+  const R2 = r.data.room.id;
+  r = await call(e, 'POST', '/api/rooms', { code: CODE, topic: '잘못된 모델', models: { planner: 'openai:gpt-6.3-astra' } }, { ip: 309 });
+  ok(r.status === 400 && r.data.error === 'invalid_model', '허용 목록 밖 모델 400');
+  r = await call(e, 'POST', `/api/rooms/${R2}/models`, { code: CODE, models: { designer: 'cohere:command-r7b-12-2024' } }, { ip: 310 });
+  ok(r.status === 200 && r.data.ok && r.data.members.find((m) => m.id === 'designer').model === 'cohere:command-r7b-12-2024', 'POST /models 로 방 모델 변경');
+  r = await call(e, 'POST', `/api/rooms/${R2}/models`, { code: CODE, models: {} }, { ip: 311 });
+  ok(r.status === 400 && r.data.error === 'models_required', 'models 비어 있으면 400');
+
+  // Gemini 4 Helium → 혼잡하면 Flash Lite로 자동 대체
+  AI.calls.length = 0; AI.mode.gemini = 'helium_down';
+  r = await call(e, 'POST', `/api/rooms/${R2}/run`, { code: CODE, memberId: 'planner', round: 1 }, { ip: 312 });
+  ok(r.data.ok && r.data.turn.model === 'gemini:gemini-flash-lite-latest' && r.data.turn.note && r.data.turn.note.includes('Flash Lite'), 'Gemini 4 Helium 실패 → Flash Lite 자동 대체');
+  ok(AI.calls.filter((c) => c.provider === 'gemini').length === 2 && AI.calls[0].url.includes('gemini-4-helium') && AI.calls[1].url.includes('gemini-flash-lite-latest'), 'Gemini 대체 순서(helium → flash-lite-latest)');
+  AI.mode = {};
+
+  // CF Qwen3.8: 생각 끄기 파라미터 전송 + 400이면 빼고 재시도 (기본 모델 방)
+  r = await call(e, 'POST', '/api/rooms', { code: CODE, topic: '기본 모델 CF 점검' }, { ip: 315 });
+  const R3 = r.data.room.id;
+  AI.calls.length = 0; AI.extra400 = { cloudflare: 1 };
+  r = await call(e, 'POST', `/api/rooms/${R3}/run`, { code: CODE, memberId: 'builder', round: 1 }, { ip: 313 });
+  AI.extra400 = null;
+  const cfCalls = AI.calls.filter((c) => c.provider === 'cloudflare');
+  ok(r.data.ok && r.data.turn.model === 'cloudflare:@cf/qwen/qwen3.8-27b' && cfCalls.length === 2, 'CF Qwen 파라미터 400 → 빼고 재시도 성공');
+  ok(cfCalls[0].body.chat_template_kwargs && cfCalls[0].body.chat_template_kwargs.enable_thinking === false && !cfCalls[1].body.chat_template_kwargs, 'CF Qwen enable_thinking:false 전송·재시도 시 제거');
+  // CF Qwen 실패 → 같은 제공자 Llama 3.3으로 대체
+  AI.calls.length = 0; AI.mode.cloudflare = 'qwen_down';
+  r = await call(e, 'POST', `/api/rooms/${R3}/run`, { code: CODE, memberId: 'builder', round: 2 }, { ip: 314 });
+  AI.mode = {};
+  ok(r.data.ok && r.data.turn.model === 'cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast' && r.data.turn.note && r.data.turn.note.includes('Llama 3.3'), 'CF Qwen 실패 → Llama 3.3 자동 대체');
 }
 
 // ================================================================ 4. 비밀값 노출

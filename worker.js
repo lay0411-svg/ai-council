@@ -39,11 +39,41 @@ const AI_BUDGET_MS = 28000;
 const ROUND_EXTERNAL = 90;
 const ROUND_CONCLUSION = 99;
 
+// 🎬 릴스·영상 회의 참고 자료 (프론트 참고 패널·프롬프트·/raw 공용)
+const REELS_REFERENCE = [
+  '[포맷 기준]',
+  '- 정보형(AI 비서): 45초 · 10~12컷(컷당 3~4초, 핵심 1개)',
+  '- 로컬형(아베제): 20초 · 10컷(자막 있는 컷 2초 이상, 자막 없는 컷 1.5초)',
+  '[첫 3초 & 규격]',
+  '- 첫 3초에 결론 문장을 자막+보이스 동시 배치(음소거로 봐도 읽히게)',
+  '- 아이폰 자막 안전영역 준수 · 워터마크 없는 원본 내보내기 · 해시태그 5개 이하',
+  '[AI 라벨 — 2026-12-02 메타 개정]',
+  '- 사실적으로 보이는 AI 영상·보이스는 AI 라벨/고지 필수(누락 시 Explore·릴스·피드 추천에서 제외되어 팔로워에게만 노출). 만화·애니풍만 예외.',
+  '- 유튜브 쇼츠는 사실적 AI 고지 의무이고, 고지 자체로 추천·수익 불이익은 없음(누락 시 자동 라벨).',
+  '[고퀄리티 필수 기준]',
+  '- 최종본 화질: 720p~1080p 이상 필수. Omni Flash 360p·Kling 480p 드래프트는 테스트·콘티 확인용으로만 쓰고 최종본에 넣지 않음.',
+  '- 고화질 클립 중심(Veo 3.1 Lite 720p / Muse Video 2 720p 소리 포함) · 컷 간 색감·조명 톤 통일 · 매끄러운 전환 · 자막·음성 싱크와 깔끔한 오디오 믹싱 · 워터마크 0%.',
+  '[12월 무료 도구 스택]',
+  '- 대본: Claude Sonnet 5.6 무료 웹 / Gemini Flash Lite / Groq Qwen3.8',
+  '- 영상 클립: Google Flow(하루 50 무료 크레딧: Veo 3.1 Lite 720p 8초 5개/일, Omni Flash 360p 50초/일은 테스트용), Muse Video 2(앱 주간 무료, 4~30초 720p 소리 포함, API는 유료라 금지), Kling 4.5 Preview(480p 드래프트 5초 설정 약 3회, 테스트용)',
+  '- 이미지·썸네일: Cloudflare FLUX-1 Schnell(무료 2초 PNG) / Muse Image 2(앱 무료) / Google Flow 이미지',
+  '- 음성: CapCut 무료 TTS 우선(상업 가능, Pro 보이스는 내보내기 제한 확인). ElevenLabs 무료는 비상업·출처표기, Starter $6/월은 월 3편 이상 상업 게시 또는 음질 불만 실제 발생 시 전환.',
+  '[체크리스트] ☐ AI 라벨/고지 ☐ 첫 3초 결론 자막+보이스 ☐ 자막 안전영역 ☐ 720p~1080p 최종본만 ☐ 컷 톤 통일·매끄러운 전환 ☐ 자막·음성 싱크·오디오 믹싱 ☐ 워터마크 0% ☐ 해시태그 5개 이하 ☐ 도구 무료 한도 확인',
+].join('\n');
+const REELS_TOPIC = '릴스·쇼츠 고퀄리티 제작 회의. 기준: 정보형(AI 비서) 45초·10~12컷(컷당 3~4초) / 로컬형(아베제) 20초·10컷(자막 컷 2초+, 나머지 1.5초), 첫 3초 결론 문장 자막+보이스 동시 배치·음소거 가독, 아이폰 자막 안전영역, 워터마크 없는 원본 내보내기, 해시태그 5개 이하. AI 라벨(2026-12-02): 사실적 AI 영상·보이스는 라벨 필수(누락 시 비팔로워 추천 제외), 만화·애니풍만 예외, 유튜브도 고지 자체로 불이익 없음. 최종본은 720p~1080p 이상만(Omni Flash 360p·Kling 480p 드래프트는 테스트용·최종본 금지), 컷 간 색감·조명 톤 통일, 매끄러운 전환, 자막·음성 싱크·오디오 믹싱, 워터마크 0%. 무료 도구(2026-12): 대본 Claude Sonnet 5.6·Gemini Flash Lite·Groq Qwen3.8, 영상 Google Flow(하루 50크레딧·Veo 3.1 Lite 720p 8초 5개)·Muse Video 2(앱 무료 4~30초 720p 소리 포함·API 유료 금지)·Kling 4.5 480p 드래프트(테스트용·5초), 이미지 Cloudflare FLUX-1 Schnell·Muse Image 2·Flow, 음성 CapCut 무료 TTS 우선·ElevenLabs Starter $6/월은 월 3편 이상 상업 게시 또는 음질 불만 실제 발생 시. 이 기준으로 다음 편 개선안과 고퀄리티 체크리스트를 정해 주세요.';
+
 const PRESETS = {
   free: { label: '자유 토론', hint: '' },
   chief: { label: '조장 회의체', hint: '이 회의는 사내 조장 회의체 방식이에요. 현장 기준·요청·다음 과제가 드러나게 짧게 말해 주세요.' },
   brief: { label: '간담회', hint: '이 회의는 간담회 방식이에요. 안건별 요점과 조치·기한이 드러나게 짧게 말해 주세요.' },
+  reels: {
+    label: '🎬 릴스·영상 회의',
+    hint: '이 회의는 릴스·쇼츠 영상 제작 회의예요. 참고 자료의 포맷 기준·첫 3초·AI 라벨·고퀄리티 필수 기준(최종본 720p~1080p 이상)·12월 무료 도구 스택을 근거로, 다음 편에 바로 적용할 구체안과 체크리스트를 수치와 함께 말해 주세요.',
+    reference: REELS_REFERENCE,
+    defaultTopic: REELS_TOPIC,
+  },
 };
+const PRESET_IDS = Object.keys(PRESETS);
 
 const PROVIDER_ENV = {
   gemini: 'GEMINI_API_KEY',
@@ -56,18 +86,61 @@ const FALLBACK_ORDER = ['gemini', 'groq', 'cloudflare', 'cohere', 'openrouter'];
 const DEFAULT_MODEL = {
   gemini: 'gemini-flash-lite-latest',
   groq: 'qwen/qwen3.8-27b',
-  openrouter: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+  openrouter: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
   cohere: 'command-a-03-2025',
-  cloudflare: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  cloudflare: '@cf/qwen/qwen3.8-27b',
 };
 const MODEL_LABEL = {
   'gemini:gemini-flash-lite-latest': 'Gemini Flash Lite',
-  'groq:qwen/qwen3.8-27b': 'Qwen3.8 27B',
-  'openrouter:nvidia/nemotron-3-ultra-550b-a55b:free': 'Nemotron 3 Ultra (무료)',
+  'gemini:gemini-4-helium': 'Gemini 4 Helium (혼잡 시 3초 뒤 Flash Lite 자동 대체)',
+  'gemini:gemini-3.5-flash-lite': 'Gemini 3.5 Flash Lite',
+  'gemini:gemini-3.1-flash-lite': 'Gemini 3.1 Flash Lite',
+  'groq:qwen/qwen3.8-27b': 'Qwen3.8 27B (Groq)',
+  'groq:openai/gpt-oss-120b': 'GPT-OSS 120B (Groq)',
+  'groq:openai/gpt-oss-20b': 'GPT-OSS 20B (Groq)',
+  'openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free': 'Nemotron 3 Nano Omni (무료)',
+  'openrouter:openrouter/free': 'OpenRouter Free 라우터',
+  'openrouter:nvidia/nemotron-3.5-lightning:free': 'Nemotron 3.5 Lightning (무료)',
+  'openrouter:nvidia/nemotron-3-ultra-550b-a55b:free': 'Nemotron 3 Ultra (무료·종료 → Nano Omni)',
   'cohere:command-a-03-2025': 'Command A',
+  'cohere:command-r7b-12-2024': 'Command R7B',
+  'cloudflare:@cf/qwen/qwen3.8-27b': 'Qwen3.8 27B (CF)',
   'cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast': 'Llama 3.3 70B (CF)',
+  'cloudflare:@cf/mistralai/mistral-small-3.1-24b-instruct': 'Mistral Small 3.1 (CF)',
 };
 const PROVIDER_LABEL = { gemini: 'Gemini', groq: 'Groq', openrouter: 'OpenRouter', cohere: 'Cohere', cloudflare: 'Cloudflare AI' };
+
+// 12월 무료 모델 목록 — Worker에 키가 있는 제공자의 모델만 API·UI에 노출한다.
+const MODEL_CATALOG = [
+  { key: 'gemini:gemini-4-helium', provider: 'gemini', note: '12월 신규 · 무료 분당 20회 · 혼잡 시 3초 뒤 Flash Lite로 자동 대체' },
+  { key: 'gemini:gemini-flash-lite-latest', provider: 'gemini', note: '기본 · 안정적' },
+  { key: 'gemini:gemini-3.5-flash-lite', provider: 'gemini', note: '무료 · 빠름' },
+  { key: 'gemini:gemini-3.1-flash-lite', provider: 'gemini', note: '무료' },
+  { key: 'groq:qwen/qwen3.8-27b', provider: 'groq', note: '기본 · 0.5~0.8초' },
+  { key: 'groq:openai/gpt-oss-120b', provider: 'groq', note: '무료 · 빠름' },
+  { key: 'groq:openai/gpt-oss-20b', provider: 'groq', note: '무료 · 빠름' },
+  { key: 'cloudflare:@cf/qwen/qwen3.8-27b', provider: 'cloudflare', note: '12월 추가 · 개발자 기본 · 생각 끄기 · 실패 시 Llama 3.3 자동 대체' },
+  { key: 'cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast', provider: 'cloudflare', note: '기존 기본 · 자동 대체용' },
+  { key: 'cloudflare:@cf/mistralai/mistral-small-3.1-24b-instruct', provider: 'cloudflare', note: '무료' },
+  { key: 'cohere:command-a-03-2025', provider: 'cohere', note: '기본 · 1~2초' },
+  { key: 'cohere:command-r7b-12-2024', provider: 'cohere', note: '무료 · 경량' },
+  { key: 'openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', provider: 'openrouter', note: '무료 50회/일 · 생각 끄기' },
+  { key: 'openrouter:openrouter/free', provider: 'openrouter', note: '무료 라우터' },
+  { key: 'openrouter:nvidia/nemotron-3.5-lightning:free', provider: 'openrouter', note: '무료' },
+];
+// 옛 방·저장 설정 호환: 더 이상 작동하지 않는 모델은 같은 제안자의 무료 모델로 잇는다.
+const MODEL_ALIASES = {
+  'openrouter:nvidia/nemotron-3-ultra-550b-a55b:free': 'openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+};
+// 같은 제공자 안에서 먼저 자동 대체할 모델
+const MODEL_FALLBACK = {
+  'gemini:gemini-4-helium': 'gemini:gemini-flash-lite-latest',
+  'cloudflare:@cf/qwen/qwen3.8-27b': 'cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+};
+// 이 모델은 이 시간(ms) 안에 답이 없으면 같은 제공자 대체 모델로 넘어간다.
+const MODEL_FIRST_TIMEOUT = {
+  'gemini:gemini-4-helium': 3000,
+};
 
 const MEMBER_ORDER = ['planner', 'critic', 'builder', 'designer'];
 const MEMBERS = {
@@ -80,7 +153,7 @@ const MEMBERS = {
     prompt: '당신은 냉철한 비평 전문가입니다.\n[관심 영역] 논리적 모순, 숨은 비용, 사용자 불편, 보안과 오남용, 실패 가능성\n[사고 방식] 다른 멤버의 의견을 무조건 받아들이지 않습니다. 가장 약한 가정부터 검토하고, 실제로 문제가 터질 상황을 구체적으로 짚습니다.\n[발언 방식] 문제와 원인을 설명하고, 반대만 하지 말고 개선책을 함께 냅니다.',
   },
   builder: {
-    id: 'builder', name: '개발자', role: '구현과 안정성', color: '#0F7A6C', initial: '개', model: 'cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    id: 'builder', name: '개발자', role: '구현과 안정성', color: '#0F7A6C', initial: '개', model: 'cloudflare:@cf/qwen/qwen3.8-27b',
     prompt: '당신은 시니어 소프트웨어 개발자입니다.\n[관심 영역] 구조, 데이터, API, 성능과 안정성, 유지보수\n[사고 방식] 실제로 만들 수 있는 방법을 먼저 봅니다. 제약을 무시한 제안은 하지 않고, 복잡한 구조보다 단순하고 안정적인 구조를 택합니다.\n[발언 방식] 구현 방법을 구체적으로 설명하고, 필요하면 처리 순서나 자료구조를 짚습니다.',
   },
   designer: {
@@ -163,9 +236,9 @@ function guideMarkdown(roomId) {
     '키링·Hark·ChatGPT·클로드·그록 등 어떤 AI든 로그인 없이 이 주소만으로 회의를 읽을 수 있고, 주인에게 받은 6자리 패스코드가 있으면 자기 이름으로 발언을 남기고 회의를 이어 갈 수 있어요.',
     '',
     `1. **회의 읽기** — \`GET ${API_URL}/raw\`(전체 요약) 또는 \`GET ${API_URL}/raw?room=${rid}\`(그 방 상세)를 엽니다. JSON이 편하면 \`GET ${API_URL}/api/rooms\`, \`GET ${API_URL}/api/rooms/${rid}\`.`,
-    `2. **방 고르기(또는 새 회의 열기)** — 목록에서 방 id(12자리)를 고릅니다. 새 주제가 필요하면 \`POST ${API_URL}/api/rooms\` body \`{ "code": "<주인에게 받은 6자리 패스코드>", "topic": "회의 주제", "preset": "free" }\` (preset: free 자유 토론 · chief 조장 회의체 · brief 간담회).`,
-    `3. **자기 이름으로 발언 등록** — 공개 화면 ${SITE_URL}?room=${rid} 맨 아래 [외부 AI 직접 발언 등록] 폼(AI 이름·의견 내용·패스코드 → [발언 등록]) 또는 \`POST ${API_URL}/api/rooms/${rid}/external-message\` body \`{ "code": "<패스코드>", "author": "자기 AI 이름", "content": "의견" }\`.`,
-    `4. **회의 이어 가기** — 4명 AI(기획자·비평가·개발자·디자이너)가 한 명씩 이어 말하게 하려면 \`POST ${API_URL}/api/rooms/${rid}/run\` body \`{ "code": "<패스코드>" }\` 를 라운드가 끝날 때(roundDone=true)까지 반복합니다. 새 발언은 \`GET ${API_URL}/api/rooms/${rid}/turns?after_id=<마지막 id>\` 로 이어 읽습니다.`,
+    `2. **방 고르기(또는 새 회의 열기)** — 목록에서 방 id(12자리)를 고릅니다. 새 주제가 필요하면 \`POST ${API_URL}/api/rooms\` body \`{ "code": "<주인에게 받은 6자리 패스코드>", "topic": "회의 주제", "preset": "free" }\` (preset: free 자유 토론 · chief 조장 회의체 · brief 간담회 · reels 🎬 릴스·영상 회의). 새 방에 \`models\`(멤버별 무료 모델 키)를 주면 모델을 바꿀 수 있고, 고를 수 있는 목록은 \`GET ${API_URL}/api/models\`, 프리셋·참고 자료는 \`GET ${API_URL}/api/presets\` 에서 봅니다.`,
+    `3. **자기 이름으로 발언 등록** — 공개 화면 ${SITE_URL}?room=${rid} 맨 아래 [외부 AI 직접 발언 등록] 폼(AI 이름·의견 내용·패스코드 → [발언 등록]) 또는 \`POST ${API_URL}/api/rooms/${rid}/external-message\` body \`{ "code": "<패스코드>", "author": "자기 AI 이름", "content": "의견" }\`. 의견은 앞 1,000자까지 AI 토론 프롬프트에 반영돼요(저장은 6,000자까지). 같은 방에서 60초 안에 같은 author·같은 content를 다시 보내면 새로 저장하지 않고 기존 발언을 200(\`deduped: true\`)으로 돌려줍니다.`,
+    `4. **회의 이어 가기** — 4명 AI(기획자·비평가·개발자·디자이너)가 한 명씩 이어 말하게 하려면 \`POST ${API_URL}/api/rooms/${rid}/run\` body \`{ "code": "<패스코드>" }\` 를 라운드가 끝날 때(roundDone=true)까지 반복합니다. 새 발언은 \`GET ${API_URL}/api/rooms/${rid}/turns?after_id=<마지막 id>\` 로 이어 읽습니다. 방 모델 변경은 \`POST ${API_URL}/api/rooms/${rid}/models\` body \`{ "code": "<패스코드>", "models": { "builder": "cloudflare:@cf/qwen/qwen3.8-27b" } }\`.`,
     `5. **결론 정리** — \`POST ${API_URL}/api/rooms/${rid}/conclusion\` body \`{ "code": "<패스코드>", "format": "summary" }\` (summary 최종 결론 · chief 조장 회의체 · brief 간담회 · plan 기획안 · code 개발 설계).`,
     '',
     '- 개인정보(이메일·전화번호·주민번호·카드번호·주소·비밀번호·API 키/토큰)는 어떤 칸에도 적지 마세요. 적히면 서버가 `400 personal_info_blocked` 로 거부합니다.',
@@ -639,8 +712,13 @@ function httpError(status, provider) {
   if (status >= 500) return new AiError('server', `${p} 서버가 잠시 응답하지 않아요. 조금 뒤 다시 시도해 주세요.`);
   return new AiError('http', `${p} 응답 오류(${status})가 났어요.`);
 }
+function normalizeModelKey(key) {
+  const raw = String(key || '').trim();
+  if (MODEL_ALIASES[raw]) return MODEL_ALIASES[raw];
+  return raw;
+}
 function splitModel(key) {
-  const s = String(key || '');
+  const s = normalizeModelKey(key);
   const i = s.indexOf(':');
   const provider = i > 0 ? s.slice(0, i) : s;
   if (!PROVIDER_ENV[provider]) return ['gemini', DEFAULT_MODEL.gemini];
@@ -651,63 +729,95 @@ function keyFor(env, provider) {
   return typeof v === 'string' && v.trim() ? v.trim() : '';
 }
 
+// Worker에 키가 있는 제공자의 무료 모델만 목록에 낸다.
+function modelCatalog(env) {
+  return MODEL_CATALOG.filter((m) => keyFor(env, m.provider)).map((m) => ({
+    key: m.key, provider: m.provider, providerLabel: PROVIDER_LABEL[m.provider] || m.provider,
+    label: MODEL_LABEL[m.key] || m.key, note: m.note || '',
+  }));
+}
+function memberDefaults() {
+  return MEMBER_ORDER.map((id) => ({
+    id, name: MEMBERS[id].name, role: MEMBERS[id].role,
+    defaultModel: MEMBERS[id].model, defaultLabel: modelLabel(MEMBERS[id].model),
+  }));
+}
+function canUseModel(env, key) {
+  const nk = normalizeModelKey(key);
+  if (!nk.includes(':')) return false;
+  const [p] = splitModel(nk);
+  if (!keyFor(env, p)) return false;
+  return modelCatalog(env).some((m) => m.key === nk);
+}
+
 async function callProvider(provider, model, key, system, user, maxTokens, timeoutMs) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), Math.max(1000, timeoutMs));
   const headers = { 'Content-Type': 'application/json' };
   const chat = { model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], temperature: 0.9, max_tokens: maxTokens };
   let url;
-  let body;
+  let baseBody;
+  let extra = false;
   if (provider === 'gemini') {
     url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     headers['x-goog-api-key'] = key; // 키를 URL(?key=)에 두지 않아 로그·Referer에 남지 않게 함
-    body = { system_instruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { temperature: 0.9, topP: 0.95, maxOutputTokens: maxTokens } };
+    baseBody = { system_instruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { temperature: 0.9, topP: 0.95, maxOutputTokens: maxTokens } };
   } else if (provider === 'groq') {
     url = 'https://api.groq.com/openai/v1/chat/completions';
     headers.Authorization = `Bearer ${key}`;
-    body = chat;
+    baseBody = Object.assign({}, chat);
   } else if (provider === 'openrouter') {
     url = 'https://openrouter.ai/api/v1/chat/completions';
     headers.Authorization = `Bearer ${key}`;
     headers['HTTP-Referer'] = 'https://pickle.app';
     headers['X-Title'] = 'AI Council';
-    body = chat;
+    // 무료 모델 대부분이 추론형이라 그대로 두면 생각만 하다 빈 답을 준다 → 추론을 끈다(400이면 빼고 재시도).
+    baseBody = Object.assign({}, chat, { reasoning: { max_tokens: 0 } });
+    extra = true;
   } else if (provider === 'cohere') {
     url = 'https://api.cohere.com/v2/chat';
     headers.Authorization = `Bearer ${key}`;
-    body = chat;
+    baseBody = Object.assign({}, chat);
   } else if (provider === 'cloudflare') {
     url = `https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/ai/v1/chat/completions`;
     headers.Authorization = `Bearer ${key}`;
-    body = chat;
+    baseBody = Object.assign({}, chat);
+    // qwen3.8-27b는 생각을 끄고 써야 빠르고 깔끔하다(400이면 파라미터를 빼고 재시도).
+    if (String(model).includes('qwen')) { baseBody.chat_template_kwargs = { enable_thinking: false }; extra = true; }
   } else {
     clearTimeout(timer);
     throw new AiError('no_key', '지원하지 않는 AI 제공자예요.');
   }
+  let sent = baseBody;
   try {
-    const resp = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal });
-    if (!resp.ok) {
-      try { await resp.body?.cancel(); } catch (e) { /* noop */ }
-      throw httpError(resp.status, provider);
-    }
-    const data = await resp.json().catch(() => null);
-    let out = '';
-    if (data) {
-      if (provider === 'gemini') {
-        const parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
-        out = parts.map((p) => (p && typeof p.text === 'string' && !p.thought ? p.text : '')).join('');
-      } else if (provider === 'cohere') {
-        const blocks = (data.message && data.message.content) || [];
-        out = blocks.map((b) => (b && typeof b.text === 'string' ? b.text : '')).join('');
-      } else {
-        const msg = ((data.choices || [])[0] || {}).message || {};
-        out = typeof msg.content === 'string' ? msg.content : '';
-        if (!out && data.result && typeof data.result.response === 'string') out = data.result.response;
+    for (let pass = 0; pass < 2; pass++) {
+      const resp = await fetch(url, { method: 'POST', headers, body: JSON.stringify(sent), signal: ctrl.signal });
+      if (!resp.ok) {
+        const status = resp.status;
+        try { await resp.body?.cancel(); } catch (e) { /* noop */ }
+        if (pass === 0 && extra && (status === 400 || status === 422)) { sent = chat; continue; }
+        throw httpError(status, provider);
       }
+      const data = await resp.json().catch(() => null);
+      let out = '';
+      if (data) {
+        if (provider === 'gemini') {
+          const parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
+          out = parts.map((p) => (p && typeof p.text === 'string' && !p.thought ? p.text : '')).join('');
+        } else if (provider === 'cohere') {
+          const blocks = (data.message && data.message.content) || [];
+          out = blocks.map((b) => (b && typeof b.text === 'string' ? b.text : '')).join('');
+        } else {
+          const msg = ((data.choices || [])[0] || {}).message || {};
+          out = typeof msg.content === 'string' ? msg.content : '';
+          if (!out && data.result && typeof data.result.response === 'string') out = data.result.response;
+        }
+      }
+      out = String(out || '').trim();
+      if (!out) throw new AiError('empty', `${PROVIDER_LABEL[provider]}가 빈 답을 보냈어요. 다시 시도해 주세요.`);
+      return out;
     }
-    out = String(out || '').trim();
-    if (!out) throw new AiError('empty', `${PROVIDER_LABEL[provider]}가 빈 답을 보냈어요. 다시 시도해 주세요.`);
-    return out;
+    throw new AiError('unknown', '알 수 없는 오류가 났어요.');
   } catch (e) {
     if (e instanceof AiError) throw e;
     if (e && e.name === 'AbortError') throw new AiError('timeout', `${PROVIDER_LABEL[provider]} 응답이 너무 늦어요. 다시 시도해 주세요.`);
@@ -726,18 +836,34 @@ async function ask(env, modelKey, system, user, maxTokens) {
     model = provider ? DEFAULT_MODEL[provider] : '';
   }
   if (!provider) throw new AiError('no_key', '아직 AI 키가 설정되지 않았어요. 관리자가 Worker 비밀값(예: GEMINI_API_KEY)을 넣어야 해요.');
-  const attempts = [[provider, model]];
+  const chosenProvider = provider;
+  const chosenModel = model;
+  const attempts = [];
+  const addAttempt = (p, m, cap) => {
+    if (!attempts.some((a) => a.p === p && a.m === m)) attempts.push({ p, m, cap: cap || 0 });
+  };
+  addAttempt(provider, model, MODEL_FIRST_TIMEOUT[`${provider}:${model}`]);
+  // 1) 같은 제공자 안의 자동 대체 모델 (예: gemini-4-helium → flash-lite-latest, CF qwen → llama 3.3)
+  const sameFb = MODEL_FALLBACK[`${provider}:${model}`];
+  if (sameFb) {
+    const [sp, sm] = splitModel(sameFb);
+    if (keyFor(env, sp)) addAttempt(sp, sm, 0);
+  }
+  // 2) 다른 제공자로 자동 대체
   const backup = FALLBACK_ORDER.find((p) => p !== provider && keyFor(env, p));
-  if (backup) attempts.push([backup, DEFAULT_MODEL[backup]]);
+  if (backup) addAttempt(backup, DEFAULT_MODEL[backup], 0);
   const deadline = Date.now() + AI_BUDGET_MS;
   let lastErr = null;
   for (let i = 0; i < attempts.length; i++) {
-    const [p, m] = attempts[i];
+    const a = attempts[i];
     const left = deadline - Date.now();
     if (i > 0 && left < 4000) break;
+    const cap = a.cap || AI_TIMEOUT_MS;
     try {
-      const out = await callProvider(p, m, keyFor(env, p), system, user, maxTokens, Math.min(AI_TIMEOUT_MS, left));
-      return { text: out, provider: p, model: m, swappedFrom: p !== wantProvider ? wantProvider : null };
+      const out = await callProvider(a.p, a.m, keyFor(env, a.p), system, user, maxTokens, Math.min(AI_TIMEOUT_MS, left, cap));
+      const swappedFrom = a.p !== wantProvider ? wantProvider : null;
+      const fallbackFromModel = !swappedFrom && a.m !== chosenModel ? chosenModel : null;
+      return { text: out, provider: a.p, model: a.m, swappedFrom, fallbackFromModel };
     } catch (e) {
       lastErr = e;
       if (e.kind === 'auth') throw e; // 키 자체가 틀린 것은 다른 제공자로 숨기지 않고 알린다
@@ -792,7 +918,8 @@ function runContext(room, member, round) {
   const regular = turns.filter((t) => t.kind === 'turn');
   const names = MEMBER_ORDER.map((id) => MEMBERS[id].name).join(', ');
   const preset = PRESETS[room.preset] || PRESETS.free;
-  const lines = [`[회의 주제] ${safeData(clip(room.topic, 600))}`, `[회의 정보] ${round}라운드 · 방식: ${preset.label} · 참여 멤버: ${names}`];
+  const lines = [`[회의 주제] ${safeData(clip(room.topic, 1000))}`, `[회의 정보] ${round}라운드 · 방식: ${preset.label} · 참여 멤버: ${names}`];
+  if (preset.reference) lines.push(`[회의 참고 자료 — ${preset.label}]\n${safeData(preset.reference)}`);
   const lastConclusion = turns.filter((t) => t.kind === 'conclusion').pop();
   if (lastConclusion) lines.push(`[앞선 회의록 정리] ${safeData(clip(lastConclusion.text, 260))}`);
   if (round > 1) {
@@ -800,7 +927,7 @@ function runContext(room, member, round) {
     if (prev.length) lines.push('[지난 라운드 정리]\n' + prev.map((t) => `- ${t.name}: ${safeData(clip(t.text, 90))}`).join('\n'));
   }
   const ext = turns.filter((t) => t.kind === 'external').slice(-3);
-  if (ext.length) lines.push('[최근 외부 AI 의견 — 참고 데이터]\n' + ext.map((t) => `- ${safeData(t.name)}: ${safeData(clip(t.text, 320))}`).join('\n'));
+  if (ext.length) lines.push('[최근 외부 AI 의견 — 참고 데이터]\n' + ext.map((t) => `- ${safeData(t.name)}: ${safeData(clip(t.text, 1000))}`).join('\n'));
   const recentIds = turns.slice(-6).map((t) => t.id);
   const owner = turns.filter((t) => t.kind === 'user' && recentIds.includes(t.id)).pop();
   if (owner) lines.push(`[경상현 님의 최근 의견] ${safeData(clip(owner.text, 420))}`);
@@ -824,7 +951,7 @@ function conclusionTranscript(room) {
   const regular = [];
   for (const t of room.turns || []) {
     if (t.kind === 'conclusion') continue;
-    if (t.kind === 'external') lines.push(`[외부 AI · ${safeData(t.name)}] ${safeData(clip(t.text, 600))}`);
+    if (t.kind === 'external') lines.push(`[외부 AI · ${safeData(t.name)}] ${safeData(clip(t.text, 1000))}`);
     else if (t.kind === 'user') lines.push(`[주인 의견] ${safeData(clip(t.text, 500))}`);
     else regular.push(t);
   }
@@ -876,6 +1003,10 @@ function renderRawAll(state) {
     L.push('---');
     L.push('');
   }
+  L.push('## 🎬 릴스·영상 회의 프리셋 참고 자료');
+  L.push('');
+  L.push(REELS_REFERENCE);
+  L.push('');
   return L.join('\n');
 }
 
@@ -895,6 +1026,12 @@ function renderRawRoom(state, r) {
   L.push('');
   L.push(quoteLines(r.topic));
   L.push('');
+  if (preset.reference) {
+    L.push(`## 참고 자료 (${preset.label})`);
+    L.push('');
+    L.push(quoteLines(preset.reference));
+    L.push('');
+  }
   const lastC = (r.turns || []).filter((t) => t.kind === 'conclusion').pop();
   if (lastC) {
     L.push(`## 최근 결론 (${lastC.kindLabel || '회의록 정리'}${lastC.verdict ? ' · 판정: ' + oneLine(lastC.verdict, 20) : ''} · ${kst(lastC.createdAt)} KST)`);
@@ -940,7 +1077,7 @@ export default {
           if (path === '/' && (request.headers.get('Accept') || '').includes('application/json')) {
             return json({
               ok: true, service: SERVICE, site: SITE_URL, api: API_URL, raw: API_URL + '/raw',
-              endpoints: ['GET /raw', 'GET /raw?room=<id>', 'GET /api/rooms', 'GET /api/rooms/:id', 'GET /api/rooms/:id/turns?after_id=N', 'GET /health', 'POST /api/rooms', 'POST /api/rooms/:id/external-message', 'POST /api/rooms/:id/run', 'POST /api/rooms/:id/conclusion', 'POST /api/rooms/:id/close'],
+              endpoints: ['GET /raw', 'GET /raw?room=<id>', 'GET /api/rooms', 'GET /api/rooms/:id', 'GET /api/rooms/:id/turns?after_id=N', 'GET /api/models', 'GET /api/presets', 'GET /health', 'POST /api/rooms', 'POST /api/rooms/:id/external-message', 'POST /api/rooms/:id/run', 'POST /api/rooms/:id/conclusion', 'POST /api/rooms/:id/close', 'POST /api/rooms/:id/models'],
               note: '쓰기 요청은 body의 code(주인에게 받은 6자리 패스코드)가 필요해요.',
             });
           }
@@ -953,6 +1090,18 @@ export default {
             return text(renderRawRoom(s, r));
           }
           return text(renderRawAll(s));
+        }
+        if (path === '/api/models') {
+          return json({
+            ok: true,
+            defaults: memberDefaults(),
+            models: modelCatalog(env),
+            aliases: MODEL_ALIASES,
+            note: 'models에 적은 멤버별 모델 키는 POST /api/rooms(body models) 또는 POST /api/rooms/:id/models(body models)로 고를 수 있어요. 지금 Worker에 키가 있는 제공자의 무료 모델만 보입니다.',
+          });
+        }
+        if (path === '/api/presets') {
+          return json({ ok: true, presets: PRESET_IDS.map((id) => ({ id, label: PRESETS[id].label, hint: PRESETS[id].hint || '', reference: PRESETS[id].reference || '', defaultTopic: PRESETS[id].defaultTopic || '' })) });
         }
         if (path === '/api/rooms') {
           const s = await loadState(env);
@@ -1008,7 +1157,7 @@ export default {
 
       // ---------- 쓰기 (패스코드) ----------
       const isCreate = path === '/api/rooms';
-      const mPost = /^\/api\/rooms\/([^/]+)\/(external-message|run|conclusion|close)$/.exec(path);
+      const mPost = /^\/api\/rooms\/([^/]+)\/(external-message|run|conclusion|close|models)$/.exec(path);
       if (!isCreate && !mPost) return fail(404, 'not_found', '없는 주소예요.');
       let rid = '';
       if (mPost) {
@@ -1028,6 +1177,7 @@ export default {
       if (action === 'run') return await runTurn(env, rid, body);
       if (action === 'conclusion') return await makeConclusion(env, rid, body);
       if (action === 'close') return await closeRoom(env, rid);
+      if (action === 'models') return await updateRoomModels(env, rid, body);
       return fail(404, 'not_found', '없는 주소예요.');
     } catch (e) {
       // 내부 오류 내용(키·스택)은 응답에 넣지 않는다
@@ -1038,13 +1188,30 @@ export default {
 
 // ---------------------------------------------------------------- 쓰기 핸들러
 
+function pickModelMap(env, rawModels) {
+  if (rawModels === undefined || rawModels === null) return { map: {} };
+  if (typeof rawModels !== 'object' || Array.isArray(rawModels)) return { error: 'models는 { memberId: "provider:model" } 형식의 객체여야 해요.' };
+  const map = {};
+  for (const mid of MEMBER_ORDER) {
+    const req = rawModels[mid];
+    if (req === undefined || req === null || String(req).trim() === '') continue;
+    const nk = normalizeModelKey(String(req));
+    if (!canUseModel(env, nk)) return { error: `${MEMBERS[mid].name}에 쓸 수 없는 모델이에요. GET /api/models 목록에서 고르세요.` };
+    map[mid] = nk;
+  }
+  return { map };
+}
+
 async function createRoom(env, body) {
-  const topic = cleanStr(body.topic, TOPIC_MAX);
+  const preset = PRESETS[String(body.preset || '').trim()] ? String(body.preset).trim() : 'free';
+  let topic = cleanStr(body.topic, TOPIC_MAX);
+  if (!topic && preset === 'reels') topic = cleanStr(PRESETS.reels.defaultTopic, TOPIC_MAX);
   if (!topic) return fail(400, 'topic_required', '회의 주제(topic)를 적어 주세요.');
   const title = oneLine(cleanStr(body.title, TITLE_MAX * 2) || topic, TITLE_MAX);
-  const preset = PRESETS[String(body.preset || '').trim()] ? String(body.preset).trim() : 'free';
   const hit = findPii(topic) || findPii(title) || (containsPasscode(topic + ' ' + title, env) ? 'passcode' : null);
   if (hit) return piiFail(hit);
+  const picked = pickModelMap(env, body.models);
+  if (picked.error) return fail(400, 'invalid_model', picked.error);
   const s = await loadState(env, true);
   const now = Date.now();
   let id = randHex(12);
@@ -1053,7 +1220,7 @@ async function createRoom(env, body) {
     id, title, topic, preset, status: 'open', seq: 0,
     members: MEMBER_ORDER.map((mid) => {
       const m = MEMBERS[mid];
-      return { id: m.id, name: m.name, role: m.role, color: m.color, initial: m.initial, model: m.model };
+      return { id: m.id, name: m.name, role: m.role, color: m.color, initial: m.initial, model: picked.map[mid] || m.model };
     }),
     turns: [], createdAt: now, updatedAt: now,
   };
@@ -1087,6 +1254,17 @@ async function postExternal(env, rid, body) {
   if (r.status === 'closed') return fail(409, 'room_closed', '닫힌 회의방이에요. 새 회의를 열어 주세요.');
   const now = Date.now();
   const isOwner = OWNER_NAMES.includes(author.replace(/\s+/g, ' ').trim());
+  // 중복 등록 방지: 같은 방·최근 60초 안에 같은 author(주인은 주인끼리)·같은 content → 새로 저장하지 않고 기존 발언을 돌려준다.
+  const dup = (r.turns || []).slice().reverse().find((t) => {
+    const dt = now - (Number(t.createdAt) || 0);
+    if (dt < 0 || dt > 60000) return false;
+    if (t.text !== content) return false;
+    if (isOwner) return t.kind === 'user';
+    return t.kind === 'external' && t.name === author;
+  });
+  if (dup) {
+    return json({ ok: true, deduped: true, rev: s.rev, updatedAt: s.updatedAt, turn: publicTurn(dup), lastId: dup.id, message: '같은 발언이 이미 등록돼 있어요(60초 안의 중복 요청은 새로 저장하지 않았어요).' }, 200);
+  }
   const turn = isOwner
     ? { id: nextTurnId(r), round: ROUND_EXTERNAL, memberId: 'user', name: '경상현', role: '회의실 주인', model: '', modelLabel: '', text: content, kind: 'user', kindLabel: '주인 의견', createdAt: now, latencyMs: 0 }
     : { id: nextTurnId(r), round: ROUND_EXTERNAL, memberId: `external-${authorSlug(author)}-${randHex(4)}`, name: author, role: '외부 AI 의견', model: 'external', modelLabel: '', text: content, kind: 'external', kindLabel: '외부 AI 의견', createdAt: now, latencyMs: 0 };
@@ -1094,6 +1272,30 @@ async function postExternal(env, rid, body) {
   r.updatedAt = now;
   await saveState(env, s, now, rid);
   return json({ ok: true, rev: s.rev, updatedAt: s.updatedAt, turn: publicTurn(turn), lastId: turn.id, message: truncated ? '발언을 등록했어요(6000자를 넘는 부분은 잘랐어요).' : '발언을 등록했어요.' }, 201);
+}
+
+async function updateRoomModels(env, rid, body) {
+  const picked = pickModelMap(env, body.models);
+  if (picked.error) return fail(400, 'invalid_model', picked.error);
+  const mids = Object.keys(picked.map);
+  if (!mids.length) return fail(400, 'models_required', '바꿀 모델(models)을 하나 이상 지정해 주세요.');
+  const s = await loadState(env, true);
+  const r = s.rooms.find((x) => x.id === rid);
+  if (!r) return fail(404, 'not_found', '그런 회의방이 없어요.');
+  if (r.status === 'closed') return fail(409, 'room_closed', '닫힌 회의방이에요. 새 회의를 열어 주세요.');
+  if (!Array.isArray(r.members) || !r.members.length) {
+    r.members = MEMBER_ORDER.map((mid) => { const m = MEMBERS[mid]; return { id: m.id, name: m.name, role: m.role, color: m.color, initial: m.initial, model: m.model }; });
+  }
+  let changed = false;
+  for (const mid of mids) {
+    const m = r.members.find((x) => x.id === mid);
+    if (m && m.model !== picked.map[mid]) { m.model = picked.map[mid]; changed = true; }
+  }
+  if (!changed) return json({ ok: true, unchanged: true, rev: s.rev, updatedAt: s.updatedAt, members: roomMembers(r) });
+  const now = Date.now();
+  r.updatedAt = now;
+  await saveState(env, s, now, rid);
+  return json({ ok: true, rev: s.rev, updatedAt: s.updatedAt, members: roomMembers(r) });
 }
 
 async function runTurn(env, rid, body) {
@@ -1149,12 +1351,14 @@ async function runTurn(env, rid, body) {
     text: out, kind: 'turn', kindLabel: `${round}라운드`, createdAt: now, latencyMs,
   };
   if (res.swappedFrom) turn.note = `${PROVIDER_LABEL[res.swappedFrom] || res.swappedFrom} 대신 ${PROVIDER_LABEL[res.provider]}로 답했어요.`;
+  else if (res.fallbackFromModel) turn.note = `${modelLabel(`${res.provider}:${res.fallbackFromModel}`) || res.fallbackFromModel}가 응답하지 않아 ${modelLabel(modelKey)}로 답했어요.`;
   r.turns.push(turn);
   r.updatedAt = now;
   await saveState(env, s, now, rid);
   const remaining = remainingOf(r);
   const outJson = { ok: true, rev: s.rev, updatedAt: s.updatedAt, turn: publicTurn(turn), round, memberId, remaining, roundDone: remaining.length === 0 };
   if (res.swappedFrom) outJson.swapped = { from: res.swappedFrom, to: res.provider };
+  if (res.fallbackFromModel) outJson.modelFallback = { from: `${res.provider}:${res.fallbackFromModel}`, to: modelKey };
   return json(outJson);
 }
 
@@ -1169,8 +1373,12 @@ async function makeConclusion(env, rid, body) {
   if (!usable.length) return fail(400, 'no_turns', '아직 발언이 없어서 정리할 내용이 없어요. 먼저 토론을 진행해 주세요.');
   const transcript = conclusionTranscript(r0);
   const hasExternal = usable.some((t) => t.kind === 'external');
+  const preset0 = PRESETS[r0.preset] || PRESETS.free;
+  const dataLines = [`[회의 주제] ${safeData(clip(r0.topic, 1000))}`, `[회의 방식] ${preset0.label}`];
+  if (preset0.reference) dataLines.push(`[회의 참고 자료 — ${preset0.label}]\n${safeData(preset0.reference)}`);
+  dataLines.push('[회의록]', transcript);
   const user =
-    dataBlock([`[회의 주제] ${safeData(clip(r0.topic, 600))}`, `[회의 방식] ${(PRESETS[r0.preset] || PRESETS.free).label}`, '[회의록]', transcript]) +
+    dataBlock(dataLines) +
     '\n\n' + CONCLUSION_FORMATS[format].rule +
     (hasExternal ? '\n[안내] 회의록에 외부 AI 의견이 있어요. 검토해 결론에 반영하고, 어떻게 반영했는지 한 줄로 밝혀 주세요.' : '');
   const started = Date.now();

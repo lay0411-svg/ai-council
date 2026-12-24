@@ -169,3 +169,13 @@ node test_frontend.mjs        # 화면 정적 검사
 node dev_server.mjs &         # 메모리 KV + 가짜 AI (테스트 전용 패스코드는 dev_server.mjs 맨 위 주석 참고)
 python3 test_ui.py            # 390×844 E2E (pip install playwright && playwright install chromium)
 ```
+
+## 2026-12-24 업그레이드 (무료 모델·릴스 프리셋·외부 발언 개선)
+
+- **개발자 기본 모델**: `cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast` → `cloudflare:@cf/qwen/qwen3.8-27b` (`chat_template_kwargs:{enable_thinking:false}`, 400이면 빼고 재시도, 실패 시 Llama 3.3 70B 자동 대체).
+- **선택 가능한 무료 모델**: `GET /api/models`(Worker에 키가 있는 제공자만 노출) · 새 방 `POST /api/rooms`의 `models` · 기존 방 `POST /api/rooms/:id/models`. UI는 새 회의 모달의 [AI 모델 고르기]와 헤더 ⚙ [AI 모델 설정].
+  - `gemini:gemini-4-helium`은 3초 안에 답이 없거나 실패하면 `gemini:gemini-flash-lite-latest`로 자동 대체. OpenRouter 무료 모델은 `reasoning:{max_tokens:0}`, CF qwen은 생각 끄기로 호출.
+  - 옛 `openrouter:nvidia/nemotron-3-ultra-550b-a55b:free`는 `openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`로 자동 연결.
+- **외부 AI 발언**: 프롬프트 반영 320자 → **1,000자**(저장은 6,000자까지 유지). 같은 방·최근 60초 안 같은 `author`+`content` 재전송은 저장하지 않고 기존 발언을 `200 {ok:true, deduped:true, turn}`으로 반환(put 0회).
+- **🎬 릴스·영상 회의 프리셋(`preset:"reels"`)**: `GET /api/presets` · 참고 패널(화면 [🎬 릴스·영상 회의 한 번에 세팅]·[참고 패널 보기]) · `/raw` 공용 참고 자료 — 포맷(45초·20초), 첫 3초·규격, AI 라벨(2026-12-02), **고퀄리티 필수 기준(최종본 720p~1080p 이상, 360p·480p 드래프트는 테스트용)**, 12월 무료 도구 스택. 주제를 비우면 기본 주제 자동.
+- 테스트: `node test_worker.mjs` 173개 · `node test_frontend.mjs` 80개 통과.
